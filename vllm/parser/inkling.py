@@ -331,6 +331,8 @@ class InklingParser(ParserEngine):
         # Its prompts end between messages: the model opens its own turn.
         vocab = self.vocab
         self._is_inkling2 = CONTENT_XML in vocab and CONTENT_AUDIO_INPUT not in vocab
+        chat_template_kwargs = kwargs.get("chat_template_kwargs") or {}
+        self._thinking_off = chat_template_kwargs.get("reasoning_effort") == "none"
 
     def adjust_request(
         self, request: ChatCompletionRequest | ResponsesRequest
@@ -339,7 +341,8 @@ class InklingParser(ParserEngine):
 
         As in the reference, any number of free thinking blocks precede the
         final text block, whose payload alone must match the JSON constraint;
-        the API then returns that payload as the content.
+        the API then returns that payload as the content. With
+        `reasoning_effort` `"none"` the grammar allows no thinking block.
         """
         request = super().adjust_request(request)
         if not self._is_inkling2:
@@ -375,14 +378,11 @@ class InklingParser(ParserEngine):
             thinking_block = SequenceFormat(
                 elements=[model, thinking, AnyTextFormat(excludes=excludes), end]
             )
+            thinking_blocks = (
+                [] if self._thinking_off else [StarFormat(content=thinking_block)]
+            )
             output_format = SequenceFormat(
-                elements=[
-                    StarFormat(content=thinking_block),
-                    model,
-                    text,
-                    json_format,
-                    end,
-                ]
+                elements=[*thinking_blocks, model, text, json_format, end]
             )
         else:
             output_format = SequenceFormat(elements=[json_format, end])

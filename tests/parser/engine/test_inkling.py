@@ -1268,6 +1268,17 @@ class TestInkling2:
             f'{MSG_MODEL}{TEXT_START}{{"a": 1}}{END_MESSAGE}',
         )
 
+    def test_json_response_format_effort_none_has_no_thinking(self, mock_tokenizer):
+        parser = InklingParser(
+            mock_tokenizer, chat_template_kwargs={"reasoning_effort": "none"}
+        )
+        answer = f'{MSG_MODEL}{TEXT_START}{{"a": 1}}{END_MESSAGE}'
+        assert self._accepts(self._json_grammar_matcher(parser), answer)
+        assert not self._accepts(
+            self._json_grammar_matcher(parser),
+            f"{MSG_MODEL}{THINK_START}plan{END_MESSAGE}{answer}",
+        )
+
     def test_json_response_format_continues_empty_answer(self, parser):
         matcher = self._json_grammar_matcher(parser, assistant="")
         assert self._accepts(matcher, f"{{}}{END_MESSAGE}")
