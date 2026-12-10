@@ -264,7 +264,12 @@ class GatedResidual(nn.Module):
             if self._use_hc_up_gate_mix_triton and num_tokens >= 512:
                 return hc_up_gate_mix_triton(lowrank, xn, w_up)
 
-        if not lora and sm80 and self._use_hc_up_gate_mix_triton and num_tokens >= 32:
+        if (
+            not lora
+            and (sm80 or current_platform.is_device_capability(120))
+            and self._use_hc_up_gate_mix_triton
+            and num_tokens >= 32
+        ):
             return hc_up_gate_mix_triton(lowrank, xn, w_up)
 
         gate = self.input_mix_weight_up(lowrank)  # [M, D]
