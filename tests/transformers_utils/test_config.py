@@ -17,6 +17,7 @@ from vllm.config.model import ModelConfig
 from vllm.tokenizers import get_tokenizer
 from vllm.transformers_utils import config as config_module
 from vllm.transformers_utils.config import (
+    get_config,
     get_safetensors_params_metadata,
     mrope_num_dims,
     patch_legacy_rope_type,
@@ -588,3 +589,37 @@ def test_mrope_num_dims_from_nested_rope_parameters():
 
 def test_mrope_num_dims_without_mrope():
     assert mrope_num_dims(PreTrainedConfig()) == 0
+
+
+def _tokenizer_only_dir(path):
+    """A local directory with tokenizer files but no model config."""
+    (path / "tokenizer_config.json").write_text(json.dumps({}), encoding="utf-8")
+    return path
+
+
+def test_get_config_retries_a_failed_parse_by_default(tmp_path):
+    """The default keeps the retry for a concurrent HF cache refresh."""
+    with (
+        patch("vllm.transformers_utils.repo_utils.time.sleep") as sleep,
+        patch("vllm.transformers_utils.repo_utils.logger.error") as error,
+        pytest.raises((ValueError, OSError)),
+    ):
+        get_config(_tokenizer_only_dir(tmp_path), False, config_format="hf")
+
+    sleep.assert_called_once()
+    assert error.call_count == 2
+
+
+def test_get_config_without_retry_fails_at_once_and_quietly(tmp_path):
+    """A probe that handles a missing config gets no delay and no error log."""
+    with (
+        patch("vllm.transformers_utils.repo_utils.time.sleep") as sleep,
+        patch("vllm.transformers_utils.repo_utils.logger.error") as error,
+        pytest.raises((ValueError, OSError)),
+    ):
+        get_config(
+            _tokenizer_only_dir(tmp_path), False, config_format="hf", retry=False
+        )
+
+    sleep.assert_not_called()
+    error.assert_not_called()

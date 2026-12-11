@@ -992,6 +992,7 @@ def get_config(
     config_format: str | ConfigFormat = "auto",
     hf_overrides_kw: dict[str, Any] | None = None,
     hf_overrides_fn: Callable[[PreTrainedConfig], PreTrainedConfig] | None = None,
+    retry: bool = True,
     **kwargs,
 ) -> PreTrainedConfig:
     if config_format == "auto":
@@ -1031,18 +1032,27 @@ def get_config(
             raise ValueError(error_message) from e
 
     config_parser = get_config_parser(config_format)
-    # Retry to tolerate a concurrent HF cache refresh briefly hiding config.json.
-    config_dict, config = with_retry(
-        lambda: config_parser.parse(
+
+    def parse_config() -> tuple[dict, PreTrainedConfig]:
+        return config_parser.parse(
             model,
             trust_remote_code=trust_remote_code,
             revision=revision,
             code_revision=code_revision,
             hf_overrides=hf_overrides_kw or hf_overrides_fn,
             **kwargs,
-        ),
-        f"Error parsing config for {model}",
-    )
+        )
+
+    # Retry to tolerate a concurrent HF cache refresh briefly hiding config.json.
+    # Callers that only probe for a config and handle its absence pass
+    # retry=False: a missing config is expected there, so it is neither retried
+    # nor logged as an error.
+    if retry:
+        config_dict, config = with_retry(
+            parse_config, f"Error parsing config for {model}"
+        )
+    else:
+        config_dict, config = parse_config()
 
     # Architecture mapping for models without explicit architectures field
     if not config.architectures:

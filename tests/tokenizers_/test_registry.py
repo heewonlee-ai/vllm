@@ -169,6 +169,31 @@ def test_cached_tokenizer_from_config_registers_local_config(tmp_path: Path):
             CONFIG_MAPPING._extra_content["qwen3_5_moe"] = registered_config
 
 
+def test_get_tokenizer_probes_a_tokenizer_only_dir_quietly(tmp_path: Path):
+    """A tokenizer-only directory has no model config. The config probe must not
+    retry (a delay per attempt) or log an error, and the tokenizer still loads."""
+    (tmp_path / "tokenizer_config.json").write_text(json.dumps({}), encoding="utf-8")
+
+    with (
+        patch("vllm.transformers_utils.repo_utils.time.sleep") as sleep,
+        patch("vllm.transformers_utils.repo_utils.logger.error") as error,
+        patch(
+            "vllm.tokenizers.hf.AutoTokenizer.from_pretrained",
+            return_value=SimpleNamespace(is_fast=True),
+        ) as load,
+        patch(
+            "vllm.tokenizers.hf.get_cached_tokenizer",
+            side_effect=lambda tokenizer: tokenizer,
+        ),
+    ):
+        tokenizer = get_tokenizer(str(tmp_path), tokenizer_mode="hf")
+
+    assert tokenizer.is_fast is True
+    assert "config" not in load.call_args.kwargs
+    sleep.assert_not_called()
+    error.assert_not_called()
+
+
 def test_hub_id_tokenizer_class_survives_local_snapshot():
     # Transformers picks TokenizersBackend for this checkpoint by its Hub ID;
     # the class declared on the Hub (LlamaTokenizerFast) drops every space

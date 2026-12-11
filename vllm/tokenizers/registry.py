@@ -245,8 +245,9 @@ def get_tokenizer(
     # Ensure that, if the config were to come from vllm.transformers_utils.config, it is
     # registered with AutoConfig before the tokenizer is loaded. This is necessary since
     # tokenizer_cls_.from_pretrained will call AutoConfig.from_pretrained internally.
-    # This may fail for paths that don't have a model config (e.g. LoRA adapters),
-    # which is fine — those don't need custom config registration.
+    # This may fail for paths that don't have a model config (e.g. LoRA adapters or a
+    # tokenizer-only directory), which is fine — those don't need custom config
+    # registration, so the probe skips get_config's retries and error log.
     # HF-backed tokenizers must receive the HF config. In a dual-format Mistral
     # repository, auto detection intentionally prefers params.json, but passing
     # that generic config to AutoTokenizer can select the wrong tokenizer class.
@@ -259,6 +260,7 @@ def get_tokenizer(
             revision=revision,
             code_revision=kwargs.get("code_revision"),
             config_format=config_format,
+            retry=False,
             token=kwargs.get("token"),
         )
 
